@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'constants.dart';
 import 'theme.dart';
-import 'screens/dashboard_screen.dart';
+import 'screens/shell_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +30,7 @@ class PlantMonitorApp extends StatelessWidget {
       title: 'FloraMetric',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      home: const DashboardScreen(),
+      home: const ShellScreen(),
     );
   }
 }

@@ -9,7 +9,8 @@ import 'history_screen.dart';
 const double _kDesktopBreakpoint = 700;
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final void Function(ReadingStatus?)? onStatusChanged;
+  const DashboardScreen({super.key, this.onStatusChanged});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -39,6 +40,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
+  void _notifyStatus() {
+    final statuses = _readings.values
+        .where((r) => r != null)
+        .map((r) => r!.status)
+        .toList();
+    if (statuses.isEmpty) {
+      widget.onStatusChanged?.call(null);
+      return;
+    }
+    ReadingStatus overall;
+    if (statuses.any((s) => s == ReadingStatus.critical)) {
+      overall = ReadingStatus.critical;
+    } else if (statuses.any((s) => s == ReadingStatus.low)) {
+      overall = ReadingStatus.low;
+    } else {
+      overall = ReadingStatus.good;
+    }
+    widget.onStatusChanged?.call(overall);
+  }
+
   Future<void> _loadInitialData() async {
     try {
       final data = await SupabaseService.fetchAllLatest();
@@ -49,6 +70,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _readings[SensorType.soil]     = data[SensorType.soil];
           _loading = false;
         });
+        _notifyStatus();
       }
     } catch (e) {
       if (mounted) {
@@ -60,7 +82,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     _channel = SupabaseService.subscribeToInserts((newReading) {
-      if (mounted) setState(() => _readings[newReading.sensor] = newReading);
+      if (mounted) {
+        setState(() => _readings[newReading.sensor] = newReading);
+        _notifyStatus();
+      }
     });
   }
 
