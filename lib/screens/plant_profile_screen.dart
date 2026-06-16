@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/sensor_reading.dart';
+import '../models/plant_profile.dart';
+import '../services/plant_profile_service.dart';
+import '../widgets/threshold_editors.dart';
+import '../widgets/threshold_summary.dart';
 import '../theme.dart';
 
 class PlantProfileScreen extends StatefulWidget {
@@ -22,6 +26,20 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
   bool _loading = true;
 
   String _plantName   = 'Monstera Deliciosa';
+
+  PlantProfile _profile = PlantProfile.defaults();
+
+  // Threshold controllers
+  late TextEditingController _lightCriticalCtrl;
+  late TextEditingController _lightLowCtrl;
+  late TextEditingController _humidityCriticalCtrl;
+  late TextEditingController _humidityLowCtrl;
+  late TextEditingController _soilCriticalCtrl;
+  late TextEditingController _soilLowCtrl;
+  late TextEditingController _tempCritLowCtrl;
+  late TextEditingController _tempLowCtrl;
+  late TextEditingController _tempHighCtrl;
+  late TextEditingController _tempCritHighCtrl;
   String _species     = 'Swiss Cheese';
   String _location    = 'Living Room';
   String _startDate   = 'Mar 15, 2023';
@@ -46,6 +64,18 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
     _locationCtrl = TextEditingController();
     _dateCtrl     = TextEditingController();
     _descCtrl     = TextEditingController();
+
+    _lightCriticalCtrl = TextEditingController();
+    _lightLowCtrl = TextEditingController();
+    _humidityCriticalCtrl = TextEditingController();
+    _humidityLowCtrl = TextEditingController();
+    _soilCriticalCtrl = TextEditingController();
+    _soilLowCtrl = TextEditingController();
+    _tempCritLowCtrl = TextEditingController();
+    _tempLowCtrl = TextEditingController();
+    _tempHighCtrl = TextEditingController();
+    _tempCritHighCtrl = TextEditingController();
+
     _loadPrefs();
   }
 
@@ -56,13 +86,29 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
     _locationCtrl.dispose();
     _dateCtrl.dispose();
     _descCtrl.dispose();
+
+    _lightCriticalCtrl.dispose();
+    _lightLowCtrl.dispose();
+    _humidityCriticalCtrl.dispose();
+    _humidityLowCtrl.dispose();
+    _soilCriticalCtrl.dispose();
+    _soilLowCtrl.dispose();
+    _tempCritLowCtrl.dispose();
+    _tempLowCtrl.dispose();
+    _tempHighCtrl.dispose();
+    _tempCritHighCtrl.dispose();
+
     super.dispose();
   }
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final imageB64 = prefs.getString('plant_image_b64');
+    final profile = await PlantProfileService.load();
+
     setState(() {
+      _profile = profile;
+
       _plantName    = prefs.getString('plant_name')        ?? _plantName;
       _species      = prefs.getString('plant_species')     ?? _species;
       _location     = prefs.getString('plant_location')    ?? _location;
@@ -71,8 +117,19 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
       if (imageB64 != null && imageB64.isNotEmpty) {
         _imageBytes = base64Decode(imageB64);
       }
+
       _loading = false;
     });
+  }
+
+  int _parseIntCtrl(TextEditingController c, int fallback) {
+    final v = int.tryParse(c.text.trim());
+    return (v ?? fallback).clamp(0, 100);
+  }
+
+  double _parseDoubleCtrl(TextEditingController c, double fallback) {
+    final v = double.tryParse(c.text.trim());
+    return v ?? fallback;
   }
 
   Future<void> _savePrefs() async {
@@ -90,7 +147,34 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
     await prefs.setString('plant_date',        date);
     await prefs.setString('plant_description', desc);
 
+    final defaults = PlantProfile.defaults();
+    final newProfile = _profile.copyWith(
+      thresholds: {
+        SensorType.light: SensorThresholds.percent(
+          criticalMax: _parseIntCtrl(_lightCriticalCtrl, defaults.thresholds[SensorType.light]!.criticalMax),
+          lowMax: _parseIntCtrl(_lightLowCtrl, defaults.thresholds[SensorType.light]!.lowMax),
+        ),
+        SensorType.humidity: SensorThresholds.percent(
+          criticalMax: _parseIntCtrl(_humidityCriticalCtrl, defaults.thresholds[SensorType.humidity]!.criticalMax),
+          lowMax: _parseIntCtrl(_humidityLowCtrl, defaults.thresholds[SensorType.humidity]!.lowMax),
+        ),
+        SensorType.soil: SensorThresholds.percent(
+          criticalMax: _parseIntCtrl(_soilCriticalCtrl, defaults.thresholds[SensorType.soil]!.criticalMax),
+          lowMax: _parseIntCtrl(_soilLowCtrl, defaults.thresholds[SensorType.soil]!.lowMax),
+        ),
+        SensorType.temperature: SensorThresholds.temperature(
+          tempCriticalLowC: _parseDoubleCtrl(_tempCritLowCtrl, (defaults.thresholds[SensorType.temperature]!.tempCriticalLowC ?? 10)),
+          tempLowC: _parseDoubleCtrl(_tempLowCtrl, (defaults.thresholds[SensorType.temperature]!.tempLowC ?? 18)),
+          tempHighC: _parseDoubleCtrl(_tempHighCtrl, (defaults.thresholds[SensorType.temperature]!.tempHighC ?? 30)),
+          tempCriticalHighC: _parseDoubleCtrl(_tempCritHighCtrl, (defaults.thresholds[SensorType.temperature]!.tempCriticalHighC ?? 35)),
+        ),
+      },
+    );
+
+    await PlantProfileService.save(newProfile);
+
     setState(() {
+      _profile = newProfile;
       _plantName   = name;
       _species     = spec;
       _location    = loc;
@@ -106,6 +190,24 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
     _locationCtrl.text = _location;
     _dateCtrl.text     = _startDate;
     _descCtrl.text     = _description;
+
+    final lightT = _profile.thresholds[SensorType.light]!;
+    final humT = _profile.thresholds[SensorType.humidity]!;
+    final soilT = _profile.thresholds[SensorType.soil]!;
+    final tempT = _profile.thresholds[SensorType.temperature]!;
+
+    _lightCriticalCtrl.text = lightT.criticalMax.toString();
+    _lightLowCtrl.text = lightT.lowMax.toString();
+    _humidityCriticalCtrl.text = humT.criticalMax.toString();
+    _humidityLowCtrl.text = humT.lowMax.toString();
+    _soilCriticalCtrl.text = soilT.criticalMax.toString();
+    _soilLowCtrl.text = soilT.lowMax.toString();
+
+    _tempCritLowCtrl.text = (tempT.tempCriticalLowC ?? 10).toStringAsFixed(0);
+    _tempLowCtrl.text = (tempT.tempLowC ?? 18).toStringAsFixed(0);
+    _tempHighCtrl.text = (tempT.tempHighC ?? 30).toStringAsFixed(0);
+    _tempCritHighCtrl.text = (tempT.tempCriticalHighC ?? 35).toStringAsFixed(0);
+
     setState(() => _editMode = true);
   }
 
@@ -489,6 +591,18 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
           ],
         ),
 
+        Divider(color: AppTheme.border.withOpacity(0.4)),
+        const SizedBox(height: 16),
+        const Text('HEALTHY RANGES',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textMuted,
+              letterSpacing: 0.6,
+            )),
+        const SizedBox(height: 10),
+        ThresholdSummary(profile: _profile),
+
         if (_description.isNotEmpty) ...[
           const SizedBox(height: 16),
           Divider(color: AppTheme.border.withOpacity(0.4)),
@@ -540,6 +654,54 @@ class _PlantProfileScreenState extends State<PlantProfileScreen> {
           label: 'Description',
           maxLines: 3,
         ),
+
+        const SizedBox(height: 20),
+        Divider(color: AppTheme.border.withOpacity(0.4)),
+        const SizedBox(height: 16),
+        const Text(
+          'HEALTHY RANGES (LOCAL)',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textMuted,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        ThresholdSection(
+          title: 'Light (%)',
+          leftLabel: 'Critical ≤',
+          leftCtrl: _lightCriticalCtrl,
+          rightLabel: 'Low ≤',
+          rightCtrl: _lightLowCtrl,
+        ),
+        const SizedBox(height: 10),
+        ThresholdSection(
+          title: 'Humidity (%)',
+          leftLabel: 'Critical ≤',
+          leftCtrl: _humidityCriticalCtrl,
+          rightLabel: 'Low ≤',
+          rightCtrl: _humidityLowCtrl,
+        ),
+        const SizedBox(height: 10),
+        ThresholdSection(
+          title: 'Soil moisture (%)',
+          leftLabel: 'Critical ≤',
+          leftCtrl: _soilCriticalCtrl,
+          rightLabel: 'Low ≤',
+          rightCtrl: _soilLowCtrl,
+        ),
+        const SizedBox(height: 10),
+
+        TemperatureThresholdSection(
+          title: 'Temperature (°C)',
+          critLowCtrl: _tempCritLowCtrl,
+          lowCtrl: _tempLowCtrl,
+          highCtrl: _tempHighCtrl,
+          critHighCtrl: _tempCritHighCtrl,
+        ),
+
         const SizedBox(height: 20),
         Row(
           children: [
@@ -617,11 +779,13 @@ class _FormField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final int maxLines;
+  final TextInputType? keyboardType;
 
   const _FormField({
     required this.controller,
     required this.label,
     this.maxLines = 1,
+    this.keyboardType,
   });
 
   @override
@@ -629,6 +793,7 @@ class _FormField extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      keyboardType: keyboardType,
       decoration: InputDecoration(
         labelText: label,
         alignLabelWithHint: maxLines > 1,

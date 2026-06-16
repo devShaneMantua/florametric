@@ -34,7 +34,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Failed to load statistics.';
+          _error = 'Failed to load statistics: $e';
           _loading = false;
         });
       }
@@ -49,12 +49,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
           : _error != null
               ? Center(child: Text(_error!, style: const TextStyle(color: AppTheme.critColor)))
-              : LayoutBuilder(builder: (context, constraints) {
-                  final isDesktop = constraints.maxWidth >= 700;
-                  return isDesktop
-                      ? _DesktopStats(data: _data!)
-                      : _MobileStats(data: _data!);
-                }),
+              : (_data == null)
+                  ? const Center(
+                      child: Text(
+                        'No statistics data.',
+                        style: TextStyle(color: AppTheme.textMuted),
+                      ),
+                    )
+                  : LayoutBuilder(builder: (context, constraints) {
+                      final data = _data;
+                      if (data == null) {
+                        return const Center(
+                          child: Text(
+                            'No statistics data.',
+                            style: TextStyle(color: AppTheme.textMuted),
+                          ),
+                        );
+                      }
+
+                      final isDesktop = constraints.maxWidth >= 700;
+                      return isDesktop
+                          ? _DesktopStats(data: data)
+                          : _MobileStats(data: data);
+                    }),
     );
   }
 }
@@ -115,11 +132,12 @@ class _MobileStats extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           for (final sensor in SensorType.values)
-            _StatCard(
-              sensor: sensor,
-              stats: data[sensor]!,
-              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            ),
+            if (data[sensor] != null)
+              _StatCard(
+                sensor: sensor,
+                stats: data[sensor]!,
+                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              ),
           const SizedBox(height: 32),
         ],
       ),
@@ -161,24 +179,47 @@ class _DesktopStats extends StatelessWidget {
                   style: TextStyle(fontSize: 14, color: AppTheme.textMuted),
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: SensorType.values.map((s) {
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: s == SensorType.light ? 0 : 12,
-                          right: s == SensorType.soil ? 0 : 12,
-                        ),
-                        child: _StatCard(
-                          sensor: s,
-                          stats: data[s]!,
-                          margin: EdgeInsets.zero,
-                        ),
-                      ),
+                // 2x2 grid so cards don't feel cramped.
+                LayoutBuilder(builder: (context, constraints) {
+                  final sensors = SensorType.values.where((s) => data[s] != null).toList();
+                  final top = sensors.take(2).toList();
+                  final bottom = sensors.skip(2).take(2).toList();
+
+                  Widget rowFor(List<SensorType> rowSensors) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: rowSensors.asMap().entries.map((entry) {
+                        final i = entry.key;
+                        final s = entry.value;
+                        final isFirst = i == 0;
+                        final isLast = i == rowSensors.length - 1;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              left: isFirst ? 0 : 12,
+                              right: isLast ? 0 : 12,
+                            ),
+                            child: _StatCard(
+                              sensor: s,
+                              stats: data[s]!,
+                              margin: EdgeInsets.zero,
+                            ),
+                          ),
+                        );
+                      }).toList(),
                     );
-                  }).toList(),
-                ),
+                  }
+
+                  return Column(
+                    children: [
+                      if (top.isNotEmpty) rowFor(top),
+                      if (bottom.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        rowFor(bottom),
+                      ],
+                    ],
+                  );
+                }),
                 const SizedBox(height: 48),
                 Center(
                   child: Text(
@@ -298,9 +339,10 @@ class _StatCard extends StatelessWidget {
 
   String _sensorTitle(SensorType s) {
     switch (s) {
-      case SensorType.light:    return 'Light Intensity';
-      case SensorType.humidity: return 'Air Humidity';
-      case SensorType.soil:     return 'Soil Moisture';
+      case SensorType.light:       return 'Light Intensity';
+      case SensorType.humidity:    return 'Air Humidity';
+      case SensorType.soil:        return 'Soil Moisture';
+      case SensorType.temperature: return 'Air Temperature';
     }
   }
 }

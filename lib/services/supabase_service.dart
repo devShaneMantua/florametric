@@ -4,11 +4,19 @@ import '../models/sensor_reading.dart';
 class SupabaseService {
   static final SupabaseClient _client = Supabase.instance.client;
 
+  static String _dbSensorKey(SensorType sensor) {
+    // Map app sensor enums to your friend's DB sensor strings.
+    return switch (sensor) {
+      SensorType.soil => 'soil_moisture',
+      _ => sensor.name,
+    };
+  }
+
   static Future<SensorReading?> fetchLatest(SensorType sensor) async {
     final response = await _client
         .from('iot_readings')
         .select('sensor, reading, created_at')
-        .eq('sensor', sensor.name)
+        .eq('sensor', _dbSensorKey(sensor))
         .order('created_at', ascending: false)
         .limit(1);
 
@@ -17,23 +25,19 @@ class SupabaseService {
   }
 
   static Future<Map<SensorType, SensorReading?>> fetchAllLatest() async {
-    final results = await Future.wait([
-      fetchLatest(SensorType.light),
-      fetchLatest(SensorType.humidity),
-      fetchLatest(SensorType.soil),
-    ]);
-    return {
-      SensorType.light:    results[0],
-      SensorType.humidity: results[1],
-      SensorType.soil:     results[2],
-    };
+    // Friend's Supabase has different sensor names (e.g. "temperature").
+    // Fetch the most recent reading for each sensor we support.
+    final results = await Future.wait(SensorType.values.map(fetchLatest));
+    return Map.fromEntries(
+      SensorType.values.indexed.map((e) => MapEntry(e.$2, results[e.$1])),
+    );
   }
 
   static Future<List<SensorReading>> fetchHistory(SensorType sensor) async {
     final response = await _client
         .from('iot_readings')
         .select('sensor, reading, created_at')
-        .eq('sensor', sensor.name)
+        .eq('sensor', _dbSensorKey(sensor))
         .order('created_at', ascending: false)
         .limit(20);
 
@@ -101,18 +105,31 @@ extension WeeklyStatsService on SupabaseService {
 
     // Group by sensor and day-of-week (0=Mon, 6=Sun)
     final Map<SensorType, Map<int, List<double>>> grouped = {
-      SensorType.light:    {},
-      SensorType.humidity: {},
-      SensorType.soil:     {},
+      for (final s in SensorType.values) s: {},
     };
 
     for (final row in rows) {
       try {
         final sensor = SensorType.fromString(row['sensor'] as String);
-        final reading = (row['reading'] as num).toDouble().clamp(0.0, 100.0);
+
+        // reading may be a string ("73.00", "2527", etc.)
+        final dynamic rawReading = row['reading'];
+        final double parsed = switch (rawReading) {
+          num n => n.toDouble(),
+          String s => double.tryParse(s) ?? double.nan,
+          _ => double.nan,
+        };
+        if (parsed.isNaN) continue;
+
+        // Normalize like the dashboard/model does.
+        final double normalized = switch (sensor) {
+          SensorType.soil => (parsed / 4095.0) * 100.0,
+          _ => parsed,
+        };
+
         final dt = DateTime.parse(row['created_at'] as String).toLocal();
         final dayIndex = dt.weekday - 1; // Monday=0
-        grouped[sensor]!.putIfAbsent(dayIndex, () => []).add((reading as num).toDouble());
+        grouped[sensor]!.putIfAbsent(dayIndex, () => []).add(normalized.clamp(0.0, 100.0));
       } catch (_) {}
     }
 

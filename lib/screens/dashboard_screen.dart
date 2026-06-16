@@ -4,6 +4,8 @@ import '../models/sensor_reading.dart';
 import '../services/supabase_service.dart';
 import '../theme.dart';
 import '../widgets/sensor_card.dart';
+import '../models/plant_profile.dart';
+import '../services/plant_profile_service.dart';
 import 'history_screen.dart';
 
 const double _kDesktopBreakpoint = 700;
@@ -20,10 +22,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = true;
   String? _error;
 
+  PlantProfile _profile = PlantProfile.defaults();
+
   final Map<SensorType, SensorReading?> _readings = {
-    SensorType.light:    null,
-    SensorType.humidity: null,
-    SensorType.soil:     null,
+    for (final s in SensorType.values) s: null,
   };
 
   RealtimeChannel? _channel;
@@ -32,6 +34,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _loadInitialData();
+  }
+
+  ReadingStatus _statusFor(SensorReading reading) {
+    final t = _profile.thresholds[reading.sensor] ?? PlantProfile.defaults().thresholds[reading.sensor]!;
+    return ReadingStatus.fromValue(
+      sensor: reading.sensor,
+      value: reading.value,
+      criticalMax: t.criticalMax,
+      lowMax: t.lowMax,
+      tempCriticalLowC: t.tempCriticalLowC,
+      tempLowC: t.tempLowC,
+      tempHighC: t.tempHighC,
+      tempCriticalHighC: t.tempCriticalHighC,
+    );
   }
 
   @override
@@ -62,20 +78,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _loadInitialData() async {
     try {
+      final profile = await PlantProfileService.load();
       final data = await SupabaseService.fetchAllLatest();
       if (mounted) {
         setState(() {
-          _readings[SensorType.light]    = data[SensorType.light];
-          _readings[SensorType.humidity] = data[SensorType.humidity];
-          _readings[SensorType.soil]     = data[SensorType.soil];
+          _profile = profile;
+
+          // Merge in whatever sensors exist in the backend.
+          for (final s in SensorType.values) {
+            _readings[s] = data[s];
+          }
           _loading = false;
         });
         _notifyStatus();
       }
     } catch (e) {
+      // Show the actual error so we can diagnose schema/network issues.
       if (mounted) {
         setState(() {
-          _error = 'Failed to load sensor data.';
+          _error = 'Failed to load sensor data: $e';
           _loading = false;
         });
       }
@@ -112,9 +133,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         constraints.maxWidth >= _kDesktopBreakpoint;
                     return isDesktop
                         ? _DesktopLayout(
-                            readings: _readings, onTap: _navigateTo)
-                        : _MobileLayout(
-                            readings: _readings, onTap: _navigateTo);
+                                            readings: _readings,
+                                            onTap: _navigateTo,
+                                            statusResolver: _statusFor,
+                                          )
+                                        : _MobileLayout(
+                                            readings: _readings,
+                                            onTap: _navigateTo,
+                                            statusResolver: _statusFor,
+                                          );
                   },
                 ),
     );
@@ -127,8 +154,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _MobileLayout extends StatelessWidget {
   final Map<SensorType, SensorReading?> readings;
   final void Function(SensorType) onTap;
+  final ReadingStatus Function(SensorReading reading) statusResolver;
 
-  const _MobileLayout({required this.readings, required this.onTap});
+  const _MobileLayout({
+    required this.readings,
+    required this.onTap,
+    required this.statusResolver,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -181,6 +213,7 @@ class _MobileLayout extends StatelessWidget {
                 sensor: s,
                 reading: readings[s],
                 onTap: () => onTap(s),
+                statusResolver: (r) => statusResolver(r),
               )),
 
           const SizedBox(height: 80), // space for FAB
@@ -196,8 +229,13 @@ class _MobileLayout extends StatelessWidget {
 class _DesktopLayout extends StatelessWidget {
   final Map<SensorType, SensorReading?> readings;
   final void Function(SensorType) onTap;
+  final ReadingStatus Function(SensorReading reading) statusResolver;
 
-  const _DesktopLayout({required this.readings, required this.onTap});
+  const _DesktopLayout({
+    required this.readings,
+    required this.onTap,
+    required this.statusResolver,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -256,16 +294,21 @@ class _DesktopLayout extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: SensorType.values.map((s) {
+                    final i = SensorType.values.indexOf(s);
+                    final isFirst = i == 0;
+                    final isLast = i == SensorType.values.length - 1;
                     return Expanded(
                       child: Padding(
+                        // Wider layout for 4 cards: slightly smaller gutters.
                         padding: EdgeInsets.only(
-                          left: s == SensorType.light ? 0 : 12,
-                          right: s == SensorType.soil ? 0 : 12,
+                          left: isFirst ? 0 : 8,
+                          right: isLast ? 0 : 8,
                         ),
                         child: DesktopSensorCard(
                           sensor: s,
                           reading: readings[s],
                           onTap: () => onTap(s),
+                          statusResolver: (r) => statusResolver(r),
                         ),
                       ),
                     );

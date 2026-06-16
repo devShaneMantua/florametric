@@ -7,19 +7,23 @@ class MobileSensorCard extends StatelessWidget {
   final SensorType sensor;
   final SensorReading? reading;
   final VoidCallback onTap;
+  final ReadingStatus Function(SensorReading reading)? statusResolver;
 
   const MobileSensorCard({
     super.key,
     required this.sensor,
     required this.reading,
     required this.onTap,
+    this.statusResolver,
   });
 
   @override
   Widget build(BuildContext context) {
     final hasData = reading != null;
     final pct = hasData ? reading!.percentage : 0;
-    final status = hasData ? reading!.status : null;
+    final status = hasData
+        ? (statusResolver?.call(reading!) ?? reading!.status)
+        : null;
     final fillColor = status?.bright ?? AppTheme.containerHigh;
     final trackColor = AppTheme.containerHigh;
     final badgeLabel = hasData ? status!.labelFor(sensor) : '—';
@@ -251,19 +255,23 @@ class DesktopSensorCard extends StatelessWidget {
   final SensorType sensor;
   final SensorReading? reading;
   final VoidCallback onTap;
+  final ReadingStatus Function(SensorReading reading)? statusResolver;
 
   const DesktopSensorCard({
     super.key,
     required this.sensor,
     required this.reading,
     required this.onTap,
+    this.statusResolver,
   });
 
   @override
   Widget build(BuildContext context) {
     final hasData = reading != null;
     final pct = hasData ? reading!.percentage : 0;
-    final status = hasData ? reading!.status : null;
+    final status = hasData
+        ? (statusResolver?.call(reading!) ?? reading!.status)
+        : null;
     final fillColor = status?.bright ?? AppTheme.containerHigh;
     final trackColor = AppTheme.containerHigh;
     final badgeLabel = hasData ? status!.labelFor(sensor) : '—';

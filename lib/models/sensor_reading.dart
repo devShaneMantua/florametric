@@ -4,46 +4,52 @@ import '../theme.dart';
 enum SensorType {
   light,
   humidity,
-  soil;
+  soil,
+  temperature;
 
   String get displayName {
     switch (this) {
-      case SensorType.light:    return 'Light';
-      case SensorType.humidity: return 'Humidity';
-      case SensorType.soil:     return 'Soil';
+      case SensorType.light:       return 'Light';
+      case SensorType.humidity:    return 'Humidity';
+      case SensorType.soil:        return 'Soil';
+      case SensorType.temperature: return 'Temperature';
     }
   }
 
   // Desktop card label (all-caps, short)
   String get desktopLabel {
     switch (this) {
-      case SensorType.light:    return 'LIGHT LEVEL';
-      case SensorType.humidity: return 'HUMIDITY';
-      case SensorType.soil:     return 'SOIL MOISTURE';
+      case SensorType.light:       return 'LIGHT LEVEL';
+      case SensorType.humidity:    return 'HUMIDITY';
+      case SensorType.soil:        return 'SOIL MOISTURE';
+      case SensorType.temperature: return 'TEMPERATURE';
     }
   }
 
   String get subtitle {
     switch (this) {
-      case SensorType.light:    return 'Solar Intensity';
-      case SensorType.humidity: return 'Air moisture';
-      case SensorType.soil:     return 'Root moisture';
+      case SensorType.light:       return 'Solar Intensity';
+      case SensorType.humidity:    return 'Air moisture';
+      case SensorType.soil:        return 'Root moisture';
+      case SensorType.temperature: return 'Air temperature';
     }
   }
 
   IconData get icon {
     switch (this) {
-      case SensorType.light:    return Icons.wb_sunny_rounded;
-      case SensorType.humidity: return Icons.water_drop_rounded;
-      case SensorType.soil:     return Icons.grass_rounded;
+      case SensorType.light:       return Icons.wb_sunny_rounded;
+      case SensorType.humidity:    return Icons.water_drop_rounded;
+      case SensorType.soil:        return Icons.grass_rounded;
+      case SensorType.temperature: return Icons.device_thermostat_rounded;
     }
   }
 
   String get unit {
     switch (this) {
-      case SensorType.light:    return '%';
-      case SensorType.humidity: return '%';
-      case SensorType.soil:     return '%';
+      case SensorType.light:       return '%';
+      case SensorType.humidity:    return '%';
+      case SensorType.soil:        return '%';
+      case SensorType.temperature: return '°C';
     }
   }
 
@@ -51,9 +57,9 @@ enum SensorType {
     switch (this) {
       case SensorType.light:
         switch (status) {
-          case ReadingStatus.good:     return 'Atmospheric moisture is within ideal range. Transpiration rates are healthy.';
+          case ReadingStatus.good:     return 'Light levels are within an ideal range for steady growth.';
           case ReadingStatus.low:      return 'Consider moving closer to a window or enabling supplemental lighting.';
-          case ReadingStatus.critical: return 'Insufficient light. Consider moving plants closer to a light source or enabling supplement arrays.';
+          case ReadingStatus.critical: return 'Insufficient light. Consider moving plants closer to a light source.';
         }
       case SensorType.humidity:
         switch (status) {
@@ -67,15 +73,28 @@ enum SensorType {
           case ReadingStatus.low:      return 'Water soon — soil moisture is dropping below optimal levels.';
           case ReadingStatus.critical: return 'Soil is critically dry. Irrigate immediately to prevent root damage.';
         }
+      case SensorType.temperature:
+        switch (status) {
+          case ReadingStatus.good:     return 'Temperature is within a comfortable range for most houseplants.';
+          case ReadingStatus.low:      return 'It is a bit cool. Keep plants away from drafts or cold windows.';
+          case ReadingStatus.critical: return 'Temperature is too low. Consider warming the area to reduce stress.';
+        }
     }
   }
 
   static SensorType fromString(String value) {
     switch (value.toLowerCase()) {
-      case 'light':    return SensorType.light;
-      case 'humidity': return SensorType.humidity;
-      case 'soil':     return SensorType.soil;
-      default: throw ArgumentError('Unknown sensor: $value');
+      case 'light':
+        return SensorType.light;
+      case 'humidity':
+        return SensorType.humidity;
+      case 'soil':
+      case 'soil_moisture':
+        return SensorType.soil;
+      case 'temperature':
+        return SensorType.temperature;
+      default:
+        throw ArgumentError('Unknown sensor: $value');
     }
   }
 }
@@ -84,6 +103,34 @@ enum ReadingStatus {
   good,
   low,
   critical;
+
+  static ReadingStatus fromValue({
+    required SensorType sensor,
+    required double value,
+    required int criticalMax,
+    required int lowMax,
+    double? tempCriticalLowC,
+    double? tempLowC,
+    double? tempHighC,
+    double? tempCriticalHighC,
+  }) {
+    if (sensor == SensorType.temperature) {
+      final c = value;
+      final critLow = tempCriticalLowC ?? 10;
+      final lowLow = tempLowC ?? 18;
+      final lowHigh = tempHighC ?? 30;
+      final critHigh = tempCriticalHighC ?? 35;
+
+      if (c < critLow || c > critHigh) return ReadingStatus.critical;
+      if (c < lowLow || c > lowHigh) return ReadingStatus.low;
+      return ReadingStatus.good;
+    }
+
+    final pct = value.round().clamp(0, 100);
+    if (pct <= criticalMax) return ReadingStatus.critical;
+    if (pct <= lowMax) return ReadingStatus.low;
+    return ReadingStatus.good;
+  }
 
   String get label {
     switch (this) {
@@ -135,31 +182,88 @@ enum ReadingStatus {
   }
 
   static ReadingStatus fromPercentage(int pct) {
+    // Temperature isn't really a percentage, but we still map to a 0-100 scale
+    // for UI consistency. Keep thresholds as-is.
     if (pct <= 30) return ReadingStatus.critical;
     if (pct <= 60) return ReadingStatus.low;
+    return ReadingStatus.good;
+  }
+
+  static ReadingStatus fromTemperatureC(double c) {
+    // Reasonable houseplant comfort band (rough heuristic)
+    if (c < 10) return ReadingStatus.critical;
+    if (c < 18) return ReadingStatus.low;
     return ReadingStatus.good;
   }
 }
 
 class SensorReading {
   final SensorType sensor;
-  final int percentage;
+
+  /// Numeric reading as received (or parsed) from Supabase.
+  ///
+  /// - For light/humidity/soil this is expected to be 0–100.
+  /// - For temperature this is expected to be degrees C.
+  final double value;
+
   final DateTime createdAt;
 
   const SensorReading({
     required this.sensor,
-    required this.percentage,
+    required this.value,
     required this.createdAt,
   });
 
-  ReadingStatus get status => ReadingStatus.fromPercentage(percentage);
+  int get percentage {
+    // Keep the existing UI working: represent non-percentage sensors on a
+    // derived 0–100 scale.
+    if (sensor == SensorType.temperature) {
+      // Map 0–40°C to 0–100 for display/gauges.
+      final pct = ((value / 40.0) * 100.0).round();
+      return pct.clamp(0, 100);
+    }
+    return value.round().clamp(0, 100);
+  }
+
+  ReadingStatus get status {
+    if (sensor == SensorType.temperature) {
+      return ReadingStatus.fromTemperatureC(value);
+    }
+    return ReadingStatus.fromPercentage(percentage);
+  }
 
   factory SensorReading.fromMap(Map<String, dynamic> map) {
-    final double raw = (map['reading'] as num).toDouble();
+    final sensor = SensorType.fromString(map['sensor'] as String);
+
+    // Friend's table returns reading as a string.
+    // - temperature looks like "0.40" (float)
+    // - soil_moisture looks like "2527" (raw ADC)
+    final dynamic rawReading = map['reading'];
+    final double readingValue = switch (rawReading) {
+      num n => n.toDouble(),
+      String s => double.tryParse(s) ?? 0.0,
+      _ => 0.0,
+    };
+
+    // Normalize raw values to keep the existing UI (0–100) meaningful.
+    final double normalizedValue = switch (sensor) {
+      SensorType.soil => _soilRawToPercent(readingValue).toDouble(),
+      // If your temperature is already in °C, remove this scaling.
+      SensorType.temperature => readingValue,
+      _ => readingValue,
+    };
+
     return SensorReading(
-      sensor: SensorType.fromString(map['sensor'] as String),
-      percentage: raw.round().clamp(0, 100),
+      sensor: sensor,
+      value: normalizedValue,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
+  }
+
+  static int _soilRawToPercent(double raw) {
+    // Map ESP32 ADC raw (0..4095) to 0..100.
+    // Many soil sensors are inverted depending on wiring; adjust if needed.
+    final pct = ((raw / 4095.0) * 100.0).round();
+    return pct.clamp(0, 100);
   }
 }
