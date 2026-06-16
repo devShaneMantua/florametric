@@ -170,9 +170,6 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fillColor = reading.status.bright;
-    final badgeBg = reading.status.container;
-    final badgeFg = reading.status.onContainer;
-    final badgeLabel = reading.status.labelFor(sensor);
 
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 16, 20, 4),
@@ -233,27 +230,9 @@ class _HeroCard extends StatelessWidget {
                     style: TextStyle(
                         color: AppTheme.textMuted, fontSize: 11)),
                 const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(badgeLabel,
-                      style: TextStyle(
-                          color: badgeFg,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700)),
-                ),
+                // (Advice/status removed in History view)
                 const SizedBox(height: 10),
-                Text(
-                  sensor.adviceFor(reading.status),
-                  style: const TextStyle(
-                      color: AppTheme.textMuted,
-                      fontSize: 12,
-                      height: 1.5),
-                ),
+                const SizedBox.shrink(),
                 const SizedBox(height: 8),
                 Text(
                   _fmt(reading.createdAt),
@@ -289,9 +268,6 @@ class _HistoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fillColor = reading.status.bright;
-    final badgeBg = reading.status.container;
-    final badgeFg = reading.status.onContainer;
-    final badgeLabel = reading.status.labelFor(sensor);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -345,20 +321,7 @@ class _HistoryRow extends StatelessWidget {
                     letterSpacing: -0.3,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(badgeLabel,
-                      style: TextStyle(
-                          color: badgeFg,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700)),
-                ),
+
               ],
             ),
           ),

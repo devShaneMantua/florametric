@@ -46,21 +46,33 @@ class SupabaseService {
         .toList();
   }
 
-  static RealtimeChannel subscribeToInserts(
-      void Function(SensorReading) onInsert) {
-    return _client
+  static RealtimeChannel subscribeToInserts({
+    required void Function(SensorReading) onInsert,
+    required void Function(String status, String? error) onStatus,
+  }) {
+    final channel = _client
         .channel('public:iot_readings')
         .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
+          event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'iot_readings',
           callback: (payload) {
             try {
+              // Realtime payload can carry DB sensor keys (e.g. "soil_moisture").
+              // SensorReading.fromMap normalizes it to app SensorType.
               onInsert(SensorReading.fromMap(payload.newRecord));
-            } catch (_) {}
+            } catch (e) {
+              onStatus('ERROR', 'Parse error: $e');
+            }
           },
         )
-        .subscribe();
+        .subscribe((status, err) {
+          // status is a RealtimeSubscribeStatus enum.
+          // err is loosely typed; stringify it for display.
+          onStatus(status.name, err?.toString());
+        });
+
+    return channel;
   }
 
   static Future<void> unsubscribe(RealtimeChannel channel) async {

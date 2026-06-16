@@ -57,27 +57,47 @@ enum SensorType {
     switch (this) {
       case SensorType.light:
         switch (status) {
-          case ReadingStatus.good:     return 'Light levels are within an ideal range for steady growth.';
-          case ReadingStatus.low:      return 'Consider moving closer to a window or enabling supplemental lighting.';
-          case ReadingStatus.critical: return 'Insufficient light. Consider moving plants closer to a light source.';
+          case ReadingStatus.good:
+            return 'Light is within the ideal range for this plant profile.';
+          case ReadingStatus.low:
+            return 'Light is below the ideal range. Consider increasing exposure (brighter location or longer grow light time).';
+          case ReadingStatus.high:
+            return 'Light is above the ideal range. Consider reducing direct exposure (diffuse light or move back from the window).';
+          case ReadingStatus.critical:
+            return 'Light is far outside the ideal range. Adjust placement to avoid stress.';
         }
       case SensorType.humidity:
         switch (status) {
-          case ReadingStatus.good:     return 'Atmospheric moisture is within ideal range. Transpiration rates are healthy.';
-          case ReadingStatus.low:      return 'Mist leaves or use a humidity tray to raise moisture levels.';
-          case ReadingStatus.critical: return 'Very dry air. Risk of leaf curl and dehydration stress.';
+          case ReadingStatus.good:
+            return 'Humidity is within the ideal range for this plant profile.';
+          case ReadingStatus.low:
+            return 'Humidity is below ideal. Consider misting, a pebble tray, or a humidifier.';
+          case ReadingStatus.high:
+            return 'Humidity is above ideal. Increase airflow and reduce enclosed moisture.';
+          case ReadingStatus.critical:
+            return 'Humidity is far outside the ideal range. Adjust environment to reduce stress.';
         }
       case SensorType.soil:
         switch (status) {
-          case ReadingStatus.good:     return 'Soil hydration levels are stable. Root zone water potential is currently balanced.';
-          case ReadingStatus.low:      return 'Water soon — soil moisture is dropping below optimal levels.';
-          case ReadingStatus.critical: return 'Soil is critically dry. Irrigate immediately to prevent root damage.';
+          case ReadingStatus.good:
+            return 'Soil moisture is within the ideal range for this plant profile.';
+          case ReadingStatus.low:
+            return 'Soil is drier than ideal. Consider watering soon.';
+          case ReadingStatus.high:
+            return 'Soil is wetter than ideal. Reduce watering or improve drainage.';
+          case ReadingStatus.critical:
+            return 'Soil moisture is far outside the ideal range. Adjust watering/drainage to avoid damage.';
         }
       case SensorType.temperature:
         switch (status) {
-          case ReadingStatus.good:     return 'Temperature is within a comfortable range for most houseplants.';
-          case ReadingStatus.low:      return 'It is a bit cool. Keep plants away from drafts or cold windows.';
-          case ReadingStatus.critical: return 'Temperature is too low. Consider warming the area to reduce stress.';
+          case ReadingStatus.good:
+            return 'Temperature is within the ideal range for this plant profile.';
+          case ReadingStatus.low:
+            return 'Temperature is below ideal. Avoid drafts and consider warming the area.';
+          case ReadingStatus.high:
+            return 'Temperature is above ideal. Provide shade/airflow and avoid heat sources.';
+          case ReadingStatus.critical:
+            return 'Temperature is far outside the ideal range. Act quickly to prevent stress.';
         }
     }
   }
@@ -102,46 +122,20 @@ enum SensorType {
 enum ReadingStatus {
   good,
   low,
+  high,
   critical;
-
-  static ReadingStatus fromValue({
-    required SensorType sensor,
-    required double value,
-    required int criticalMax,
-    required int lowMax,
-    double? tempCriticalLowC,
-    double? tempLowC,
-    double? tempHighC,
-    double? tempCriticalHighC,
-  }) {
-    if (sensor == SensorType.temperature) {
-      final c = value;
-      final critLow = tempCriticalLowC ?? 10;
-      final lowLow = tempLowC ?? 18;
-      final lowHigh = tempHighC ?? 30;
-      final critHigh = tempCriticalHighC ?? 35;
-
-      if (c < critLow || c > critHigh) return ReadingStatus.critical;
-      if (c < lowLow || c > lowHigh) return ReadingStatus.low;
-      return ReadingStatus.good;
-    }
-
-    final pct = value.round().clamp(0, 100);
-    if (pct <= criticalMax) return ReadingStatus.critical;
-    if (pct <= lowMax) return ReadingStatus.low;
-    return ReadingStatus.good;
-  }
 
   String get label {
     switch (this) {
       case ReadingStatus.good:     return 'Optimal';
       case ReadingStatus.low:      return 'Low';
+      case ReadingStatus.high:     return 'High';
       case ReadingStatus.critical: return 'Critical';
     }
   }
 
-  // For soil sensor the label is "Healthy" at good
   String labelFor(SensorType sensor) {
+    // Keep existing UX: show "Healthy" for soil when in optimal range.
     if (this == ReadingStatus.good && sensor == SensorType.soil) return 'Healthy';
     return label;
   }
@@ -150,6 +144,7 @@ enum ReadingStatus {
     switch (this) {
       case ReadingStatus.good:     return AppTheme.goodColor;
       case ReadingStatus.low:      return AppTheme.lowColor;
+      case ReadingStatus.high:     return AppTheme.lowColor;
       case ReadingStatus.critical: return AppTheme.critColor;
     }
   }
@@ -160,6 +155,7 @@ enum ReadingStatus {
     switch (this) {
       case ReadingStatus.good:     return AppTheme.goodContainer;
       case ReadingStatus.low:      return AppTheme.lowContainer;
+      case ReadingStatus.high:     return AppTheme.lowContainer;
       case ReadingStatus.critical: return AppTheme.critContainer;
     }
   }
@@ -168,6 +164,7 @@ enum ReadingStatus {
     switch (this) {
       case ReadingStatus.good:     return AppTheme.goodOnContainer;
       case ReadingStatus.low:      return AppTheme.lowColor;
+      case ReadingStatus.high:     return AppTheme.lowColor;
       case ReadingStatus.critical: return AppTheme.critOnContainer;
     }
   }
@@ -177,6 +174,7 @@ enum ReadingStatus {
     switch (this) {
       case ReadingStatus.good:     return Icons.check_circle_outline_rounded;
       case ReadingStatus.low:      return Icons.info_outline_rounded;
+      case ReadingStatus.high:     return Icons.info_outline_rounded;
       case ReadingStatus.critical: return Icons.info_outline_rounded;
     }
   }
