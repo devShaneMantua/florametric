@@ -324,11 +324,11 @@ class _StatCard extends StatelessWidget {
           // Min / Max / Avg
           Row(
             children: [
-              _StatCell(label: 'MIN', value: '${stats.min.round()}%'),
-              _StatCell(label: 'MAX', value: '${stats.max.round()}%'),
+              _StatCell(label: 'MIN', value: _formatStat(stats.min)),
+              _StatCell(label: 'MAX', value: _formatStat(stats.max)),
               _StatCell(
                   label: 'AVG',
-                  value: '${stats.avg.round()}%',
+                  value: _formatStat(stats.avg),
                   highlight: true),
             ],
           ),
@@ -344,6 +344,13 @@ class _StatCard extends StatelessWidget {
       case SensorType.soil:        return 'Soil Moisture';
       case SensorType.temperature: return 'Air Temperature';
     }
+  }
+
+  String _formatStat(double v) {
+    if (sensor == SensorType.temperature) {
+      return v % 1 == 0 ? '${v.round()}°C' : '${v.toStringAsFixed(1)}°C';
+    }
+    return '${v.round()}%';
   }
 }
 

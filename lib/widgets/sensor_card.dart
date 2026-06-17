@@ -141,7 +141,7 @@ class MobileSensorCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          hasData ? '$pct' : '--',
+                          hasData ? reading!.displayValue : '--',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
@@ -342,7 +342,7 @@ class DesktopSensorCard extends StatelessWidget {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text(
-                    hasData ? '$pct' : '--',
+                    hasData ? reading!.displayValue : '--',
                     style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w700,

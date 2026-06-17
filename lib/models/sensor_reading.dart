@@ -213,15 +213,20 @@ class SensorReading {
   });
 
   int get percentage {
-    // Keep the existing UI working: represent non-percentage sensors on a
-    // derived 0–100 scale.
+    // Gauge scale (0–100). For temperature, map 0–40°C to fill the arc.
     if (sensor == SensorType.temperature) {
-      // Map 0–40°C to 0–100 for display/gauges.
       final pct = ((value / 40.0) * 100.0).round();
       return pct.clamp(0, 100);
     }
     return value.round().clamp(0, 100);
   }
+
+  /// Human-readable metric for labels (actual °C for temperature, % for others).
+  String get displayValue => switch (sensor) {
+        SensorType.temperature =>
+          value % 1 == 0 ? '${value.round()}' : value.toStringAsFixed(1),
+        _ => '$percentage',
+      };
 
   ReadingStatus get status {
     if (sensor == SensorType.temperature) {

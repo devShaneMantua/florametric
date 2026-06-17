@@ -199,7 +199,7 @@ class _HeroCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${reading.percentage}',
+                    reading.displayValue,
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w700,
@@ -313,7 +313,9 @@ class _HistoryRow extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '${reading.percentage}%',
+                  sensor == SensorType.temperature
+                      ? '${reading.displayValue}${sensor.unit}'
+                      : '${reading.displayValue}%',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
