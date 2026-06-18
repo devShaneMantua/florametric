@@ -32,6 +32,30 @@ class MonitorRecommendation {
 
 enum MonitorRecommendationLevel { good, info, warning }
 
+/// Profile-derived duration limits shared by recommendations and pill colors.
+class MonitorDurationThresholds {
+  final Duration expectedHighLight;
+  final Duration tooMuchHighLight;
+  final Duration maxDry;
+  final Duration maxWet;
+  final Duration maxMoistWarn;
+  final Duration maxMoistBad;
+
+  const MonitorDurationThresholds({
+    required this.expectedHighLight,
+    required this.tooMuchHighLight,
+    required this.maxDry,
+    required this.maxWet,
+    required this.maxMoistWarn,
+    required this.maxMoistBad,
+  });
+
+  /// Dry/wet durations above this multiple of maxDry/maxWet are "bad".
+  static const int excessBadMultiplier = 2;
+}
+
+enum MonitorPillLevel { good, warn, bad }
+
 class MonitorRulesEngine {
   // Light: lower % means higher physical intensity.
   static LightState classifyLightPct(int lightPct) {
@@ -39,20 +63,14 @@ class MonitorRulesEngine {
     return (lightPct <= 30) ? LightState.highIntensity : LightState.normal;
   }
 
-  // Soil: lower % means wetter soil (inverted).
+  // Soil: higher % means wetter soil.
   static MoistureState classifySoilPct(int soilPct) {
-    if (soilPct <= 30) return MoistureState.wet;
-    if (soilPct <= 60) return MoistureState.moist;
+    if (soilPct >= 70) return MoistureState.wet;
+    if (soilPct >= 40) return MoistureState.moist;
     return MoistureState.dry;
   }
 
-  static List<MonitorRecommendation> recommend({
-    required PlantProfileSelection profile,
-    required MonitorDurations durationsToday,
-  }) {
-    final recs = <MonitorRecommendation>[];
-
-    // Sunlight expected "high intensity" duration.
+  static MonitorDurationThresholds thresholdsFor(PlantProfileSelection profile) {
     final expectedHighLight = switch (profile.sunlight) {
       SunlightProfile.high => const Duration(hours: 4),
       SunlightProfile.low => const Duration(hours: 1),
@@ -63,15 +81,106 @@ class MonitorRulesEngine {
       SunlightProfile.high => const Duration(hours: 7),
     };
 
+    final maxDry = switch (profile.water) {
+      WaterProfile.high => const Duration(hours: 2),
+      WaterProfile.medium => const Duration(hours: 6),
+      WaterProfile.low => const Duration(hours: 12),
+    };
+
+    final maxWet = switch (profile.water) {
+      WaterProfile.high => const Duration(hours: 12),
+      WaterProfile.medium => const Duration(hours: 8),
+      WaterProfile.low => const Duration(hours: 4),
+    };
+
+    // Prolonged moist with little wet/dry cycling may indicate poor drainage
+    // or a sensor stuck in the mid-range.
+    final (maxMoistWarn, maxMoistBad) = switch (profile.water) {
+      WaterProfile.high => (
+          const Duration(hours: 16),
+          const Duration(hours: 20),
+        ),
+      WaterProfile.medium => (
+          const Duration(hours: 10),
+          const Duration(hours: 14),
+        ),
+      WaterProfile.low => (
+          const Duration(hours: 6),
+          const Duration(hours: 10),
+        ),
+    };
+
+    return MonitorDurationThresholds(
+      expectedHighLight: expectedHighLight,
+      tooMuchHighLight: tooMuchHighLight,
+      maxDry: maxDry,
+      maxWet: maxWet,
+      maxMoistWarn: maxMoistWarn,
+      maxMoistBad: maxMoistBad,
+    );
+  }
+
+  static Duration _scaled(Duration base, int multiplier) =>
+      Duration(milliseconds: base.inMilliseconds * multiplier);
+
+  /// Pill severity for a duration bucket, aligned with [thresholdsFor].
+  static MonitorPillLevel pillLevelFor({
+    required String pillKey,
+    required PlantProfileSelection profile,
+    required MonitorDurations durations,
+  }) {
+    final t = thresholdsFor(profile);
+
+    switch (pillKey) {
+      case 'highLight':
+        final v = durations.highLight;
+        if (v > t.tooMuchHighLight) return MonitorPillLevel.bad;
+        if (v < t.expectedHighLight) return MonitorPillLevel.warn;
+        return MonitorPillLevel.good;
+
+      case 'dry':
+        final v = durations.dry;
+        if (v > _scaled(t.maxDry, MonitorDurationThresholds.excessBadMultiplier)) {
+          return MonitorPillLevel.bad;
+        }
+        if (v > t.maxDry) return MonitorPillLevel.warn;
+        return MonitorPillLevel.good;
+
+      case 'wet':
+        final v = durations.wet;
+        if (v > _scaled(t.maxWet, MonitorDurationThresholds.excessBadMultiplier)) {
+          return MonitorPillLevel.bad;
+        }
+        if (v > t.maxWet) return MonitorPillLevel.warn;
+        return MonitorPillLevel.good;
+
+      case 'moist':
+        final v = durations.moist;
+        if (v > t.maxMoistBad) return MonitorPillLevel.bad;
+        if (v > t.maxMoistWarn) return MonitorPillLevel.warn;
+        return MonitorPillLevel.good;
+
+      default:
+        return MonitorPillLevel.good;
+    }
+  }
+
+  static List<MonitorRecommendation> recommend({
+    required PlantProfileSelection profile,
+    required MonitorDurations durationsToday,
+  }) {
+    final recs = <MonitorRecommendation>[];
+    final t = thresholdsFor(profile);
+
     final highLight = durationsToday.highLight;
-    if (highLight < expectedHighLight) {
+    if (highLight < t.expectedHighLight) {
       recs.add(MonitorRecommendation(
         title: 'Sunlight low today',
         level: MonitorRecommendationLevel.info,
         message:
-            'High-intensity light time is ${_fmt(highLight)}. For a ${profile.sunlight.name} sunlight plant, aim for about ${_fmt(expectedHighLight)}. Try moving closer to a brighter window or extending grow light time.',
+            'High-intensity light time is ${_fmt(highLight)}. For a ${profile.sunlight.name} sunlight plant, aim for about ${_fmt(t.expectedHighLight)}. Try moving closer to a brighter window or extending grow light time.',
       ));
-    } else if (highLight > tooMuchHighLight) {
+    } else if (highLight > t.tooMuchHighLight) {
       recs.add(MonitorRecommendation(
         title: 'Sunlight may be too strong',
         level: MonitorRecommendationLevel.warning,
@@ -87,34 +196,22 @@ class MonitorRulesEngine {
     }
 
     // Water behavior expected durations.
-    // Remember: soilPct lower = wetter.
+    // Remember: soilPct higher = wetter.
     final dry = durationsToday.dry;
     final wet = durationsToday.wet;
 
-    final maxDry = switch (profile.water) {
-      WaterProfile.high => const Duration(hours: 2),
-      WaterProfile.medium => const Duration(hours: 6),
-      WaterProfile.low => const Duration(hours: 12),
-    };
-
-    final maxWet = switch (profile.water) {
-      WaterProfile.high => const Duration(hours: 12),
-      WaterProfile.medium => const Duration(hours: 8),
-      WaterProfile.low => const Duration(hours: 4),
-    };
-
-    if (dry > maxDry) {
+    if (dry > t.maxDry) {
       recs.add(MonitorRecommendation(
         title: 'Soil has been dry for a while',
         level: profile.water == WaterProfile.low
             ? MonitorRecommendationLevel.info
             : MonitorRecommendationLevel.warning,
         message:
-            'Dry time is ${_fmt(dry)} today. For a ${profile.water.name} water plant, try to keep dry time under ${_fmt(maxDry)}. Water soon or check sensor placement.',
+            'Dry time is ${_fmt(dry)} today. For a ${profile.water.name} water plant, try to keep dry time under ${_fmt(t.maxDry)}. Water soon or check sensor placement.',
       ));
     }
 
-    if (wet > maxWet) {
+    if (wet > t.maxWet) {
       recs.add(MonitorRecommendation(
         title: 'Soil staying wet too long',
         level: profile.water == WaterProfile.high
@@ -122,6 +219,18 @@ class MonitorRulesEngine {
             : MonitorRecommendationLevel.warning,
         message:
             'Wet time is ${_fmt(wet)} today. For a ${profile.water.name} water plant, consider reducing watering frequency or improving drainage/airflow.',
+      ));
+    }
+
+    final moist = durationsToday.moist;
+    if (moist > t.maxMoistWarn) {
+      recs.add(MonitorRecommendation(
+        title: 'Soil staying moist for a long time',
+        level: profile.water == WaterProfile.low
+            ? MonitorRecommendationLevel.warning
+            : MonitorRecommendationLevel.info,
+        message:
+            'Moist time is ${_fmt(moist)} today. Soil may not be cycling between wet and dry — check drainage, watering frequency, or sensor placement.',
       ));
     }
 

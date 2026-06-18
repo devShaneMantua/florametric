@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../models/plant_profiles.dart';
 import '../models/sensor_reading.dart';
+import '../services/monitor_profile_service.dart';
+import '../services/profile_threshold_mapper.dart';
 import '../services/supabase_service.dart';
 import '../theme.dart';
 import '../widgets/arc_gauge.dart';
@@ -16,6 +19,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   bool _loading = true;
   List<SensorReading> _history = [];
   String? _error;
+  PlantProfileSelection _monitorProfile = PlantProfiles.defaultOption();
 
   @override
   void initState() {
@@ -23,10 +27,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _loadHistory();
   }
 
+  ReadingStatus _statusFor(SensorReading reading) {
+    return ProfileThresholdMapper.statusFor(
+      profile: _monitorProfile,
+      reading: reading,
+    );
+  }
+
   Future<void> _loadHistory() async {
     try {
+      final profile = await MonitorProfileService.load();
       final data = await SupabaseService.fetchHistory(widget.sensor);
-      if (mounted) setState(() { _history = data; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _monitorProfile = profile;
+          _history = data;
+          _loading = false;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() { _error = 'Failed to load history.'; _loading = false; });
     }
@@ -36,7 +54,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     final sensor = widget.sensor;
     final latest = _history.isNotEmpty ? _history.first : null;
-    final fillColor = latest?.status.bright ?? AppTheme.primary;
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -85,7 +102,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           // Hero latest card
           if (!_loading && _error == null && latest != null)
             SliverToBoxAdapter(
-              child: _HeroCard(sensor: sensor, reading: latest),
+              child: _HeroCard(
+                sensor: sensor,
+                reading: latest,
+                statusFor: _statusFor,
+              ),
             ),
 
           // Section header
@@ -151,7 +172,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
       child: Column(
         children: [
           for (int i = 0; i < _history.length; i++) ...[
-            _HistoryRow(reading: _history[i], index: i, sensor: sensor),
+            _HistoryRow(
+              reading: _history[i],
+              index: i,
+              sensor: sensor,
+              statusFor: _statusFor,
+            ),
             if (i < _history.length - 1)
               Divider(height: 1, indent: 16, endIndent: 16,
                   color: AppTheme.border.withOpacity(0.4)),
@@ -165,11 +191,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
 class _HeroCard extends StatelessWidget {
   final SensorType sensor;
   final SensorReading reading;
-  const _HeroCard({required this.sensor, required this.reading});
+  final ReadingStatus Function(SensorReading) statusFor;
+
+  const _HeroCard({
+    required this.sensor,
+    required this.reading,
+    required this.statusFor,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final fillColor = reading.status.bright;
+    final fillColor = statusFor(reading).bright;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 16, 20, 4),
@@ -262,12 +294,18 @@ class _HistoryRow extends StatelessWidget {
   final SensorReading reading;
   final SensorType sensor;
   final int index;
-  const _HistoryRow(
-      {required this.reading, required this.sensor, required this.index});
+  final ReadingStatus Function(SensorReading) statusFor;
+
+  const _HistoryRow({
+    required this.reading,
+    required this.sensor,
+    required this.index,
+    required this.statusFor,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final fillColor = reading.status.bright;
+    final fillColor = statusFor(reading).bright;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

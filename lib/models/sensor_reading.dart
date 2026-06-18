@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/sensor_calibration.dart';
 import '../theme.dart';
 
 enum SensorType {
@@ -264,9 +265,12 @@ class SensorReading {
   }
 
   static int _soilRawToPercent(double raw) {
-    // Map ESP32 ADC raw (0..4095) to 0..100.
-    // Many soil sensors are inverted depending on wiring; adjust if needed.
-    final pct = ((raw / 4095.0) * 100.0).round();
+    // Linear remap between calibrated wet/dry endpoints.
+    // Higher % = wetter soil (raw decreases as moisture increases).
+    final span = SensorCalibration.soilDryRaw - SensorCalibration.soilWetRaw;
+    if (span <= 0) return 0;
+    final pct =
+        (((SensorCalibration.soilDryRaw - raw) / span) * 100.0).round();
     return pct.clamp(0, 100);
   }
 }

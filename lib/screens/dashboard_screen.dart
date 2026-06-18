@@ -16,6 +16,23 @@ import 'history_screen.dart';
 
 const double _kDesktopBreakpoint = 700;
 
+Color _monitorPillColor({
+  required String pillKey,
+  required PlantProfileSelection profile,
+  required MonitorDurations durations,
+}) {
+  final level = MonitorRulesEngine.pillLevelFor(
+    pillKey: pillKey,
+    profile: profile,
+    durations: durations,
+  );
+  return switch (level) {
+    MonitorPillLevel.good => AppTheme.goodColor,
+    MonitorPillLevel.warn => AppTheme.lowColor,
+    MonitorPillLevel.bad => AppTheme.critColor,
+  };
+}
+
 class DashboardScreen extends StatefulWidget {
   final void Function(ReadingStatus?)? onStatusChanged;
   const DashboardScreen({super.key, this.onStatusChanged});
@@ -189,6 +206,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  MonitorHeaderExtra get _monitorHeader => MonitorHeaderExtra(
+        durations: _durationsToday,
+        recommendations: _recommendations,
+        pillColor: (key) => _monitorPillColor(
+          pillKey: key,
+          profile: _monitorProfile,
+          durations: _durationsToday,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -204,112 +231,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final isDesktop =
                         constraints.maxWidth >= _kDesktopBreakpoint;
                     return isDesktop
-                                                                ? _DesktopLayout(
-                                                                    readings: _readings,
-                                                                    onTap: _navigateTo,
-                                                                    statusResolver: _statusFor,
-                                                                    headerExtra: MonitorHeaderExtra(
-                                                                                                                                          durations: _durationsToday,
-                                                                                                                                          recommendations: _recommendations,
-                                                                                                                                          pillColor: (key) {
-                                                                                                                                            final good = AppTheme.goodColor;
-                                                                                                                                            final warn = AppTheme.lowColor;
-                                                                                                                                            final bad = AppTheme.critColor;
-
-                                                                                                                                            // Light duration expectation (high intensity exposure)
-                                                                                                                                            // Derived from the ideal light % range for the selected profile.
-                                                                                                                                            final ideal = ProfileThresholdMapper.idealFor(_monitorProfile);
-                                                                                                                                            final expectedHighLight = ideal.lightPct.max >= 60
-                                                                                                                                                ? const Duration(hours: 4)
-                                                                                                                                                : const Duration(hours: 1);
-                                                                                                                                            final tooMuchHighLight = ideal.lightPct.max >= 60
-                                                                                                                                                ? const Duration(hours: 7)
-                                                                                                                                                : const Duration(hours: 2);
-
-                                                                                                                                            if (key == 'highLight') {
-                                                                                                                                              final v = _durationsToday.highLight;
-                                                                                                                                              if (v < expectedHighLight) return warn;
-                                                                                                                                              if (v > tooMuchHighLight) return bad;
-                                                                                                                                              return good;
-                                                                                                                                            }
-
-                                                                                                                                            // Moisture: if ideal soil is "dry" (low % range),
-                                                                                                                                            // prolonged wet is bad. If ideal soil is "moist" (high %),
-                                                                                                                                            // prolonged dry is bad.
-                                                                                                                                            final soilIdealMid = (ideal.soilPct.min + ideal.soilPct.max) / 2;
-                                                                                                                                            final prefersMoist = soilIdealMid >= 45;
-
-                                                                                                                                            if (key == 'dry') {
-                                                                                                                                              final v = _durationsToday.dry;
-                                                                                                                                              if (prefersMoist && v > const Duration(hours: 2)) return bad;
-                                                                                                                                              if (prefersMoist && v > const Duration(minutes: 30)) return warn;
-                                                                                                                                              return good;
-                                                                                                                                            }
-
-                                                                                                                                            if (key == 'wet') {
-                                                                                                                                              final v = _durationsToday.wet;
-                                                                                                                                              if (!prefersMoist && v > const Duration(hours: 2)) return bad;
-                                                                                                                                              if (!prefersMoist && v > const Duration(minutes: 30)) return warn;
-                                                                                                                                              return good;
-                                                                                                                                            }
-
-                                                                                                                                            if (key == 'moist') {
-                                                                                                                                              return good;
-                                                                                                                                            }
-
-                                                                                                                                            return AppTheme.textMuted;
-                                                                                                                                          },
-                                                                                                                                        ),
-                                              )
-                                            : _MobileLayout(
-                                                                        readings: _readings,
-                                                                        onTap: _navigateTo,
-                                                                        statusResolver: _statusFor,
-                                                                        headerExtra: MonitorHeaderExtra(
-                                                                          durations: _durationsToday,
-                                                                          recommendations: _recommendations,
-                                                                          pillColor: (key) {
-                                                                            final good = AppTheme.goodColor;
-                                                                            final warn = AppTheme.lowColor;
-                                                                            final bad = AppTheme.critColor;
-
-                                                                            final ideal = ProfileThresholdMapper.idealFor(_monitorProfile);
-                                                                            final expectedHighLight = ideal.lightPct.max >= 60
-                                                                                ? const Duration(hours: 4)
-                                                                                : const Duration(hours: 1);
-                                                                            final tooMuchHighLight = ideal.lightPct.max >= 60
-                                                                                ? const Duration(hours: 7)
-                                                                                : const Duration(hours: 2);
-
-                                                                            if (key == 'highLight') {
-                                                                              final v = _durationsToday.highLight;
-                                                                              if (v < expectedHighLight) return warn;
-                                                                              if (v > tooMuchHighLight) return bad;
-                                                                              return good;
-                                                                            }
-
-                                                                            final soilIdealMid = (ideal.soilPct.min + ideal.soilPct.max) / 2;
-                                                                            final prefersMoist = soilIdealMid >= 45;
-
-                                                                            if (key == 'dry') {
-                                                                              final v = _durationsToday.dry;
-                                                                              if (prefersMoist && v > const Duration(hours: 2)) return bad;
-                                                                              if (prefersMoist && v > const Duration(minutes: 30)) return warn;
-                                                                              return good;
-                                                                            }
-
-                                                                            if (key == 'wet') {
-                                                                              final v = _durationsToday.wet;
-                                                                              if (!prefersMoist && v > const Duration(hours: 2)) return bad;
-                                                                              if (!prefersMoist && v > const Duration(minutes: 30)) return warn;
-                                                                              return good;
-                                                                            }
-
-                                                                            if (key == 'moist') return good;
-                                                                            return AppTheme.textMuted;
-                                                                          },
-                                                                        ),
-                                              );
+                        ? _DesktopLayout(
+                            readings: _readings,
+                            onTap: _navigateTo,
+                            statusResolver: _statusFor,
+                            headerExtra: _monitorHeader,
+                          )
+                        : _MobileLayout(
+                            readings: _readings,
+                            onTap: _navigateTo,
+                            statusResolver: _statusFor,
+                            headerExtra: _monitorHeader,
+                          );
                   },
                 ),
     );

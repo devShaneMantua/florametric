@@ -9,6 +9,7 @@ import '../models/sensor_reading.dart';
 
 import '../models/plant_profiles.dart';
 import '../services/monitor_profile_service.dart';
+import '../services/profile_threshold_mapper.dart';
 import '../theme.dart';
 
 class PlantProfileScreen extends StatefulWidget {
@@ -705,44 +706,17 @@ class _IdealRangeHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Mirror the configured ranges in ProfileThresholdMapper.
-    final ranges = switch (profile.name) {
-      'Tropical (Bright / Moist)' => const {
-          'Light': '60–80%',
-          'Humidity': '60–80%',
-          'Soil': '55–75%',
-          'Temp': '18–28°C',
-        },
-      'Tropical (Low light / Moist)' => const {
-          'Light': '20–40%',
-          'Humidity': '60–80%',
-          'Soil': '55–75%',
-          'Temp': '18–28°C',
-        },
-      'Hardy (Bright / Moderate)' => const {
-          'Light': '60–80%',
-          'Humidity': '40–60%',
-          'Soil': '35–55%',
-          'Temp': '15–30°C',
-        },
-      'Succulent (Bright / Dry)' => const {
-          'Light': '70–90%',
-          'Humidity': '20–40%',
-          'Soil': '15–30%',
-          'Temp': '20–35°C',
-        },
-      'Shade (Low light / Dry)' => const {
-          'Light': '10–25%',
-          'Humidity': '30–50%',
-          'Soil': '20–40%',
-          'Temp': '15–25°C',
-        },
-      _ => const {
-          'Light': '—',
-          'Humidity': '—',
-          'Soil': '—',
-          'Temp': '—',
-        },
+    final ideal = ProfileThresholdMapper.idealFor(profile);
+
+    String pctRange(IdealRange r) => '${r.min.round()}–${r.max.round()}%';
+    String tempRange(IdealRange r) =>
+        '${r.min.round()}–${r.max.round()}°C';
+
+    final ranges = {
+      'Light': pctRange(ideal.lightPct),
+      'Humidity': pctRange(ideal.humidityPct),
+      'Soil': pctRange(ideal.soilPct),
+      'Temp': tempRange(ideal.tempC),
     };
 
     Widget cell(String label, String value) {

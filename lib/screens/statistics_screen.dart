@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../models/plant_profiles.dart';
 import '../models/sensor_reading.dart';
+import '../services/monitor_profile_service.dart';
+import '../services/profile_threshold_mapper.dart';
 import '../services/supabase_service.dart';
 import '../theme.dart';
 
@@ -15,6 +18,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   bool _loading = true;
   String? _error;
   Map<SensorType, DailySensorStats>? _data;
+  PlantProfileSelection _monitorProfile = PlantProfiles.defaultOption();
 
   @override
   void initState() {
@@ -24,9 +28,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   Future<void> _loadData() async {
     try {
+      final profile = await MonitorProfileService.load();
       final data = await WeeklyStatsService.fetchWeeklyStats();
       if (mounted) {
         setState(() {
+          _monitorProfile = profile;
           _data = data;
           _loading = false;
         });
@@ -69,8 +75,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
                       final isDesktop = constraints.maxWidth >= 700;
                       return isDesktop
-                          ? _DesktopStats(data: data)
-                          : _MobileStats(data: data);
+                          ? _DesktopStats(data: data, profile: _monitorProfile)
+                          : _MobileStats(data: data, profile: _monitorProfile);
                     }),
     );
   }
@@ -81,7 +87,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
 class _MobileStats extends StatelessWidget {
   final Map<SensorType, DailySensorStats> data;
-  const _MobileStats({required this.data});
+  final PlantProfileSelection profile;
+
+  const _MobileStats({required this.data, required this.profile});
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +144,7 @@ class _MobileStats extends StatelessWidget {
               _StatCard(
                 sensor: sensor,
                 stats: data[sensor]!,
+                profile: profile,
                 margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               ),
           const SizedBox(height: 32),
@@ -150,7 +159,9 @@ class _MobileStats extends StatelessWidget {
 
 class _DesktopStats extends StatelessWidget {
   final Map<SensorType, DailySensorStats> data;
-  const _DesktopStats({required this.data});
+  final PlantProfileSelection profile;
+
+  const _DesktopStats({required this.data, required this.profile});
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +213,7 @@ class _DesktopStats extends StatelessWidget {
                             child: _StatCard(
                               sensor: s,
                               stats: data[s]!,
+                              profile: profile,
                               margin: EdgeInsets.zero,
                             ),
                           ),
@@ -247,11 +259,13 @@ class _DesktopStats extends StatelessWidget {
 class _StatCard extends StatelessWidget {
   final SensorType sensor;
   final DailySensorStats stats;
+  final PlantProfileSelection profile;
   final EdgeInsets margin;
 
   const _StatCard({
     required this.sensor,
     required this.stats,
+    required this.profile,
     required this.margin,
   });
 
@@ -296,7 +310,11 @@ class _StatCard extends StatelessWidget {
           // Bar chart
           SizedBox(
             height: 120,
-            child: _SensorBarChart(dailyAvgs: stats.dailyAvgs),
+            child: _SensorBarChart(
+              sensor: sensor,
+              profile: profile,
+              dailyAvgs: stats.dailyAvgs,
+            ),
           ),
           const SizedBox(height: 4),
 
@@ -399,9 +417,15 @@ class _StatCell extends StatelessWidget {
 // Bar chart widget
 
 class _SensorBarChart extends StatelessWidget {
+  final SensorType sensor;
+  final PlantProfileSelection profile;
   final List<double?> dailyAvgs;
 
-  const _SensorBarChart({required this.dailyAvgs});
+  const _SensorBarChart({
+    required this.sensor,
+    required this.profile,
+    required this.dailyAvgs,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -462,7 +486,9 @@ class _SensorBarChart extends StatelessWidget {
                 toY: val ?? 0,
                 width: 14,
                 borderRadius: BorderRadius.circular(4),
-                color: val != null ? _barColor(val) : AppTheme.containerHigh,
+                color: val != null
+                    ? _barColor(val, sensor, profile)
+                    : AppTheme.containerHigh,
                 backDrawRodData: BackgroundBarChartRodData(
                   show: true,
                   toY: 100,
@@ -476,9 +502,21 @@ class _SensorBarChart extends StatelessWidget {
     );
   }
 
-  Color _barColor(double val) {
-    if (val <= 30) return AppTheme.critColor.withOpacity(0.8);
-    if (val <= 60) return AppTheme.lowColor.withOpacity(0.8);
-    return AppTheme.primary.withOpacity(0.85);
+  Color _barColor(double val, SensorType sensor, PlantProfileSelection profile) {
+    final reading = SensorReading(
+      sensor: sensor,
+      value: val,
+      createdAt: DateTime.now(),
+    );
+    final status = ProfileThresholdMapper.statusFor(
+      profile: profile,
+      reading: reading,
+    );
+    return switch (status) {
+      ReadingStatus.critical => AppTheme.critColor.withOpacity(0.8),
+      ReadingStatus.low => AppTheme.lowColor.withOpacity(0.8),
+      ReadingStatus.high => AppTheme.lowColor.withOpacity(0.8),
+      ReadingStatus.good => AppTheme.primary.withOpacity(0.85),
+    };
   }
 }
