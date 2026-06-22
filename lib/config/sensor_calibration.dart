@@ -10,10 +10,10 @@ class SensorCalibration {
   /// Raw ADC reading in fully saturated / wet soil.
   ///
   /// MEASURE THESE FOR YOUR SENSOR.
-  static const double soilWetRaw = 1200;
+  static const double soilWetRaw = 1300;
 
   /// Raw ADC reading in known-dry soil.
   ///
   /// MEASURE THESE FOR YOUR SENSOR.
-  static const double soilDryRaw = 2600;
+  static const double soilDryRaw = 2400;
 }

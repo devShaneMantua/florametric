@@ -266,7 +266,10 @@ class SensorReading {
 
   static int _soilRawToPercent(double raw) {
     // Linear remap between calibrated wet/dry endpoints.
-    // Higher % = wetter soil (raw decreases as moisture increases).
+    // Lower ADC raw = wetter soil (capacitive sensor: more water = higher capacitance = lower ADC).
+    // Higher % = wetter soil.
+    // raw <= soilWetRaw (≤1300) → 100% (wet)
+    // raw >= soilDryRaw (≥2400) → 0%  (dry)
     final span = SensorCalibration.soilDryRaw - SensorCalibration.soilWetRaw;
     if (span <= 0) return 0;
     final pct =

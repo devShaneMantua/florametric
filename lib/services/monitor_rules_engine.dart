@@ -57,13 +57,13 @@ class MonitorDurationThresholds {
 enum MonitorPillLevel { good, warn, bad }
 
 class MonitorRulesEngine {
-  // Light: lower % means higher physical intensity.
+  // Light: higher % means higher physical intensity (values are already percentage-based).
   static LightState classifyLightPct(int lightPct) {
-    // <= 30% treated as high-intensity exposure.
-    return (lightPct <= 30) ? LightState.highIntensity : LightState.normal;
+    // > 80% treated as high-intensity exposure.
+    return (lightPct > 80) ? LightState.highIntensity : LightState.normal;
   }
 
-  // Soil: higher % means wetter soil.
+  // Soil: higher % means wetter soil (ADC raw remapped so low raw → high %).
   static MoistureState classifySoilPct(int soilPct) {
     if (soilPct >= 70) return MoistureState.wet;
     if (soilPct >= 40) return MoistureState.moist;

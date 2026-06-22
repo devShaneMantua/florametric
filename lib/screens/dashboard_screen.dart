@@ -108,14 +108,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final data = await SupabaseService.fetchAllLatest();
 
       // Update tracker from current readings (best-effort).
-      final now = DateTime.now();
-      await MonitorStateTracker.update(
-        lightPct: data[SensorType.light]?.percentage,
-        soilPct: data[SensorType.soil]?.percentage,
-        now: now,
+      // final now = DateTime.now();
+      // await MonitorStateTracker.update(
+      //   lightPct: data[SensorType.light]?.percentage,
+      //   soilPct: data[SensorType.soil]?.percentage,
+      //   now: now,
+      //   profile: monitorProfile,
+      // );
+      // final durations = await MonitorStateTracker.readToday();
+      final durations = await WeeklyStatsService.fetchTodayDurations(
         profile: monitorProfile,
       );
-      final durations = await MonitorStateTracker.readToday();
       final recs = MonitorRulesEngine.recommend(
         profile: monitorProfile,
         durationsToday: durations,
@@ -152,22 +155,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
         print('RT ${newReading.sensor.name} = ${newReading.value} (${newReading.percentage})');
         // On new reading, update local accumulators and recommendations.
         try {
-          final now = DateTime.now();
+          // final now = DateTime.now();
 
-          final lightPct = newReading.sensor == SensorType.light
-              ? newReading.percentage
-              : _readings[SensorType.light]?.percentage;
-          final soilPct = newReading.sensor == SensorType.soil
-              ? newReading.percentage
-              : _readings[SensorType.soil]?.percentage;
+          // final lightPct = newReading.sensor == SensorType.light
+          //     ? newReading.percentage
+          //     : _readings[SensorType.light]?.percentage;
+          // final soilPct = newReading.sensor == SensorType.soil
+          //     ? newReading.percentage
+          //     : _readings[SensorType.soil]?.percentage;
 
-          await MonitorStateTracker.update(
-            lightPct: lightPct,
-            soilPct: soilPct,
-            now: now,
+          // await MonitorStateTracker.update(
+          //   lightPct: lightPct,
+          //   soilPct: soilPct,
+          //   now: now,
+          //   profile: _monitorProfile,
+          // );
+          // final durations = await MonitorStateTracker.readToday();
+          final durations = await WeeklyStatsService.fetchTodayDurations(
             profile: _monitorProfile,
           );
-          final durations = await MonitorStateTracker.readToday();
           final recs = MonitorRulesEngine.recommend(
             profile: _monitorProfile,
             durationsToday: durations,

@@ -30,7 +30,6 @@ class MonitorHeaderExtra extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
 
-
         // Summary row
         Wrap(
           spacing: 10,
@@ -55,8 +54,6 @@ class MonitorHeaderExtra extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-
-
 
         // Recommendations
         Container(
@@ -132,13 +129,13 @@ class MonitorHeaderExtra extends StatelessWidget {
   }
 
   static String _fmt(Duration d) {
+    if (d == Duration.zero) return '—';
     final h = d.inHours;
     final m = d.inMinutes.remainder(60);
     if (h <= 0) return '${d.inMinutes}m';
     if (m == 0) return '${h}h';
     return '${h}h ${m}m';
   }
-
 }
 
 class _Pill extends StatelessWidget {
