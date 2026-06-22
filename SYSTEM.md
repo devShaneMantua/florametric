@@ -1,156 +1,88 @@
-# FloraMetric Plant Monitor
+# FloraMetric Plant Monitor System Overview
 
-## What the system does
+## Introduction
 
-FloraMetric is a Flutter app (Android + Web) displaying real-time sensor data from ESP32 nodes via Supabase Realtime. It also shows a 7-day Statistics page and a Plant Profile page, all accessible via a bottom navigation bar (mobile) or a top tab bar (desktop).
+The FloraMetric Plant Monitor is a real-time monitoring system designed to provide users with insights into their plant's environment. It leverages IoT capabilities with ESP32 microcontrollers to collect environmental data, Supabase as a backend for data storage and real-time updates, and a Flutter application for user interface and data visualization.
 
----
+## System Components and Connectivity
 
-## App Structure
+The system consists of three primary components:
 
-Entry point: `lib/main.dart` → `ShellScreen`
+1.  **ESP32 Microcontrollers:** These are the physical devices deployed near plants. Each ESP32 is equipped with sensors to measure crucial environmental parameters such as:
+    *   Light Intensity
+    *   Humidity
+    *   Soil Moisture
+    *   Temperature
 
-### `lib/screens/shell_screen.dart`
-Hosts the 3-tab navigation shell:
-- **Mobile**: `BottomNavigationBar`-style custom bottom nav with pill active state
-- **Desktop**: Custom top tab bar under the brand header
-- Tab 0: Monitor (DashboardScreen)
-- Tab 1: Stats (StatisticsScreen)
-- Tab 2: Plant (PlantProfileScreen)
-- Passes `overallStatus` down to `PlantProfileScreen` (derived from Dashboard sensor readings)
+    The ESP32s are programmed to read data from these sensors and transmit it periodically to the Supabase backend.
 
----
+2.  **Supabase Backend:** Supabase serves as the cloud-based backend for FloraMetric. It performs the following key functions:
+    *   **Database:** Stores all the sensor readings in the `iot_readings` table. This table logs sensor type, reading value, and a timestamp (`created_at`). Row Level Security (RLS) is configured to allow anonymous inserts from ESP32s and anonymous selects for the Flutter app.
+    *   **Realtime Subscriptions:** Supabase Realtime enables the Flutter app to receive live updates of sensor data as soon as they are posted by the ESP32s. This is crucial for the real-time monitoring aspect.
+    *   **API:** While not explicitly detailed in the provided code, Supabase implicitly provides an API for data access, which the Flutter app utilizes for initial data loading and historical queries.
 
-## Design System (`lib/theme.dart`)
+3.  **Flutter Application:** This is the user-facing application, built with Flutter, providing a responsive interface for both mobile and web platforms. Its responsibilities include:
+    *   **Data Ingestion & Display:** Connects to Supabase to fetch current and historical sensor data. It displays this data in real-time using Supabase Realtime subscriptions.
+    *   **User Interface:** Presents data in an intuitive and visually appealing manner, adapting its layout for different screen sizes (mobile vs. desktop).
+    *   **Data Visualization:** Utilizes charts (e.g., `BarChart` from `fl_chart`) to show trends over time.
+    *   **Plant Profile Management:** Allows users to store and manage information about their plants, including name, species, location, start date, and a photo, using `shared_preferences` for local persistence.
 
-| Token | Value | Use |
-|---|---|---|
-| `bg` | `#F9FAF8` | Scaffold background |
-| `panel` | `#FFFFFF` | Card backgrounds |
-| `containerHigh` | `#E7E8E6` | Gauge track, bar track |
-| `border` | `#BFC9C1` | Card borders, dividers |
-| `textPrimary` | `#191C1B` | Headings, values |
-| `textMuted` | `#404943` | Subtitles, labels |
-| `primary` | `#0F5238` | Brand green, Good status |
-| `critColor` | `#BA1A1A` | Critical status |
-| `critContainer` | `#FFDAD6` | Critical badge bg |
-| `lowColor` | `#CA8A04` | Low status |
-| `lowContainer` | `#FEF3C7` | Low badge bg |
-| `goodContainer` | `#B1F0CE` | Good/Optimal badge bg |
+**Connectivity Flow:**
 
-Font: **Plus Jakarta Sans** (bundled in `assets/fonts/`)
+ESP32 (Sensor Data) → **HTTP POST Request** → Supabase API (Database Insert) → Supabase Realtime → Flutter App (Data Subscription & Display)
 
----
+Flutter App (User Input) → `shared_preferences` (Local Storage for Plant Profile)
 
-## Responsive Layout
+Flutter App (Data Query) → Supabase API (Database Select for History/Stats)
 
-Breakpoint: `700px`
+## Codebase Structure and Key Files
 
-### Mobile (< 700px)
-- Bottom nav bar with 3 tabs; active "Plant" tab uses a green pill
-- Each page scrolls independently
+The Flutter project follows a structured approach:
 
-### Desktop (≥ 700px)
-- Top tab bar with brand logo + tabs (Monitor / Stats / Plant)
-- Pages use wider, centered card layouts (max-width 1100px for dashboard/stats, 800px for profile)
+*   **`lib/`**: Contains all the Dart source code.
+    *   **`main.dart`**: The application's entry point. It initializes Supabase and sets up the root `MaterialApp`, often navigating to the `ShellScreen`.
+    *   **`constants.dart`**: Holds static constants, most importantly the Supabase URL and anonymous key, which are essential for establishing a connection to the backend.
+    *   **`theme.dart`**: Defines the application's visual design system, including color tokens (`bg`, `panel`, `primary`, `critColor`, etc.) and font styles (`Plus Jakarta Sans`). This ensures a consistent look and feel across the app.
+    *   **`models/sensor_reading.dart`**: Defines data structures like `SensorType`, `ReadingStatus`, and `SensorReading` to represent sensor data and its status (Good, Low, Critical).
+    *   **`services/supabase_service.dart`**: Contains all the logic for interacting with Supabase. This includes functions for fetching initial data, subscribing to realtime updates, and querying historical data (e.g., `fetchWeeklyStats()` for the Statistics screen).
+    *   **`screens/`**: This directory houses the UI for different parts of the application:
+        *   **`shell_screen.dart`**: Acts as the main navigation container, hosting either a bottom navigation bar (mobile) or a top tab bar (desktop). It manages the overall app structure and transitions between different views.
+        *   **`dashboard_screen.dart`**: Displays the real-time sensor readings. It has been updated to calculate an `overallStatus` based on the readings and pass it up to the `ShellScreen`.
+        *   **`history_screen.dart`**: Shows historical data for each sensor (though its implementation details are not elaborated here, it's part of the navigation).
+        *   **`statistics_screen.dart` (NEW)**: A new screen that visualizes 7-day trends for each sensor using `BarChart`. It fetches weekly data via `supabase_service.dart`.
+        *   **`plant_profile_screen.dart` (NEW)**: Another new screen dedicated to managing plant details (name, species, photo, etc.). It uses `shared_preferences` for local persistence and `image_picker` for photo selection.
+    *   **`widgets/`**: Contains reusable UI components:
+        *   **`arc_gauge.dart`**: A custom painter widget for displaying animated circular gauges, likely used for sensor readings.
+        *   **`sensor_card.dart`**: A reusable widget for displaying individual sensor data, adaptable for both mobile and desktop layouts.
 
----
+*   **`assets/`**: Contains static assets.
+    *   **`fonts/`**: Includes font files like `Plus Jakarta Sans`.
 
-## Screen: Monitor (Dashboard) — `lib/screens/dashboard_screen.dart`
+## Key Features and Functionality
 
-**Unchanged from original** except:
-- Now accepts optional `onStatusChanged` callback to bubble overall health status up to `ShellScreen`
-- Added `_notifyStatus()` helper that computes overall status (critical > low > good) from all three sensor readings
+*   **Real-time Monitoring:** Live updates of sensor data (light, humidity, soil moisture, temperature) are displayed on the dashboard via Supabase Realtime.
+*   **Historical Data Visualization:** The Statistics screen provides a 7-day trend analysis for each sensor using bar charts.
+*   **Plant Profile Management:** Users can personalize the app by adding and editing details about their plants, including photos, stored locally using `shared_preferences`.
+*   **Responsive Design:** The UI adapts seamlessly to different screen sizes, offering an optimized experience on both mobile devices and desktops.
+*   **Status Indicators:** Sensor readings are color-coded (Good, Low, Critical) to quickly convey the plant's health status. An overall plant health status is derived and displayed on the Plant Profile screen.
 
----
+## Technologies Used
 
-## Screen: Statistics — `lib/screens/statistics_screen.dart` (NEW)
+*   **Frontend Framework:** Flutter
+*   **Backend & Database:** Supabase (PostgreSQL, Realtime, Authentication)
+*   **IoT Integration:** ESP32 microcontrollers
+*   **Data Visualization:** `fl_chart` package for `BarChart`
+*   **Local Storage:** `shared_preferences` package
+*   **Image Handling:** `image_picker` package
 
-Shows 7-day sensor health trends. Data source: Supabase `iot_readings` table, filtered to the current Monday–Sunday week.
+## Dependencies
 
-Each sensor card contains:
-- Sensor icon (circle) + title
-- `BarChart` (fl_chart) — one bar per day (Mon–Sun), colored by status threshold
-- Day labels (M T W T F S S)
-- MIN / MAX / AVG stats below
+The project relies on several key packages listed in `pubspec.yaml`:
 
-Weekly query logic lives in `WeeklyStatsService.fetchWeeklyStats()` in `lib/services/supabase_service.dart`.
+*   `supabase` for Supabase client interactions.
+*   `flutter_bloc` or similar state management (implied by common Flutter patterns, though not explicitly detailed).
+*   `fl_chart` for charting.
+*   `shared_preferences` for local persistence.
+*   `image_picker` for image selection.
 
-**Mobile**: Single-column scroll
-**Desktop**: 3-column row layout matching dashboard desktop style
-
----
-
-## Screen: Plant Profile — `lib/screens/plant_profile_screen.dart` (NEW)
-
-Fields: Plant Name, Species, Location, Start Date, plant photo.
-
-**Persistence**: `shared_preferences` — keys: `plant_name`, `plant_species`, `plant_location`, `plant_date`, `plant_image`
-
-**Photo**: `image_picker` from gallery. Web = `Uint8List` bytes; Mobile = file path. Tapping photo area opens picker.
-
-**View mode**: Shows all fields + STATUS badge derived from `overallStatus` passed from `ShellScreen`
-- All sensors Good → "HEALTHY" (green)
-- Any Critical → "CRITICAL" (red)
-- Otherwise → "LOW" (amber)
-- No data → "UNKNOWN"
-
-**Edit mode**: Toggled by EDIT button. Shows text fields + Cancel/Save buttons. Save writes to `SharedPreferences`.
-
-**Mobile**: Full-width card, photo on top
-**Desktop**: Card with photo on left (280×320), info on right
-
----
-
-## Service: `lib/services/supabase_service.dart`
-
-Added `WeeklyStatsService` extension with `fetchWeeklyStats()`:
-- Queries `iot_readings` for current week (Monday 00:00 UTC to now)
-- Groups by sensor + day-of-week (0=Mon, 6=Sun)
-- Returns `Map<SensorType, DailySensorStats>` with `min`, `max`, `avg`, `dailyAvgs` (List of 7 nullable doubles)
-
----
-
-## Arc Gauge (`lib/widgets/arc_gauge.dart`)
-## Sensor Card (`lib/widgets/sensor_card.dart`)
-
-Both **unchanged**.
-
----
-
-## Dependencies (`pubspec.yaml`)
-
-Added:
-- `fl_chart: ^0.69.0` — bar charts on Statistics screen
-- `shared_preferences: ^2.3.0` — local plant profile storage
-- `image_picker: ^1.1.2` — plant photo from gallery
-
----
-
-## Database (unchanged)
-Table: `iot_readings` — columns: `id`, `sensor` (text), `reading` (float 0–100), `created_at` (timestamp UTC)
-
-## Business Rules (unchanged)
-1. Never convert `reading` — already 0–100
-2. `.round().clamp(0,100)` before display
-3. ≤30 Critical, ≤60 Low, >60 Good
-4. Realtime updates only the matching sensor card
-5. History screen is static, no Realtime
-
----
-
-## Key Files Summary
-
-| File | Purpose |
-|---|---|
-| `lib/main.dart` | App entry — now routes to ShellScreen |
-| `lib/screens/shell_screen.dart` | Navigation shell (bottom nav / top tabs) |
-| `lib/screens/dashboard_screen.dart` | Real-time sensor monitor (existing, minor callback addition) |
-| `lib/screens/history_screen.dart` | Sensor history (existing, unchanged) |
-| `lib/screens/statistics_screen.dart` | 7-day bar chart statistics (NEW) |
-| `lib/screens/plant_profile_screen.dart` | Plant name/photo/info profile (NEW) |
-| `lib/services/supabase_service.dart` | Supabase queries + WeeklyStatsService (extended) |
-| `lib/models/sensor_reading.dart` | SensorType, ReadingStatus, SensorReading (unchanged) |
-| `lib/theme.dart` | Design tokens (unchanged) |
-| `lib/widgets/arc_gauge.dart` | Animated arc gauge (unchanged) |
-| `lib/widgets/sensor_card.dart` | Mobile + Desktop sensor cards (unchanged) |
+This comprehensive overview should provide a solid foundation for understanding the FloraMetric Plant Monitor system and its codebase.
