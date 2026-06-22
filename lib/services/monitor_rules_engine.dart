@@ -1,4 +1,5 @@
 import '../models/plant_profiles.dart';
+import '../config/sensor_calibration.dart';
 
 enum LightState { highIntensity, normal }
 
@@ -65,9 +66,18 @@ class MonitorRulesEngine {
 
   // Soil: higher % means wetter soil (ADC raw remapped so low raw → high %).
   static MoistureState classifySoilPct(int soilPct) {
-    if (soilPct >= 70) return MoistureState.wet;
-    if (soilPct >= 40) return MoistureState.moist;
-    return MoistureState.dry;
+    if (soilPct >= 99) return MoistureState.wet;   // raw ≤ ~1311 (at/below wet calibration point)
+    if (soilPct <= 1)  return MoistureState.dry;   // raw ≥ ~2389 (at/above dry calibration point)
+    return MoistureState.moist;                    // raw 1301–2399 = everything in between
+  }
+
+  // Soil: classify directly from raw ADC value.
+  // Preferred over classifySoilPct when raw is available — no rounding loss.
+  // raw ≤ 1300 = wet, raw ≥ 2400 = dry, 1301–2399 = moist.
+  static MoistureState classifySoilRaw(double raw) {
+    if (raw <= SensorCalibration.soilWetRaw) return MoistureState.wet;
+    if (raw >= SensorCalibration.soilDryRaw) return MoistureState.dry;
+    return MoistureState.moist;
   }
 
   static MonitorDurationThresholds thresholdsFor(PlantProfileSelection profile) {
