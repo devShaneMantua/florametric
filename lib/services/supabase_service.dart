@@ -241,13 +241,9 @@ extension WeeklyStatsService on SupabaseService {
       final raw = _parseReading(row['reading']);
       if (raw == null) continue;
 
-      // Normalize ADC → 0–100 % using calibrated endpoints
-      // soilDryRaw (≥2400) → 0% (dry), soilWetRaw (≤1300) → 100% (wet)
-      final double soilSpan = SensorCalibration.soilDryRaw - SensorCalibration.soilWetRaw;
-      final int soilPct = soilSpan <= 0
-          ? 0
-          : (((SensorCalibration.soilDryRaw - raw) / soilSpan) * 100.0).round().clamp(0, 100);
-      final MoistureState state = MonitorRulesEngine.classifySoilPct(soilPct);
+      // Classify directly from raw ADC — avoids rounding loss from % conversion.
+      // raw ≤ 1300 = wet, raw ≥ 2400 = dry, 1301–2399 = moist.
+      final MoistureState state = MonitorRulesEngine.classifySoilRaw(raw);
       final DateTime ts = DateTime.parse(row['created_at'] as String).toUtc();
 
       if (prevSoilTs != null && prevSoilState != null) {
